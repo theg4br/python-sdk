@@ -51,13 +51,47 @@ def test_construct_redirect_uri_empty_params():
 
 
 def test_construct_redirect_uri_duplicate_param_names():
-    """Test construct_redirect_uri when adding param that already exists."""
-    base_uri = "http://localhost:8000/callback?code=existing"
-    result = construct_redirect_uri(base_uri, code="new_code")
+    """Test construct_redirect_uri replaces existing params with authoritative non-None values."""
+    base_uri = "http://localhost:8000/callback?state=old&code=stale&keep=1"
+    result = construct_redirect_uri(base_uri, code="fresh", state="csrf_token")
 
-    # Should contain both values (this is expected behavior of parse_qs/urlencode)
-    assert "code=existing" in result
-    assert "code=new_code" in result
+    assert result == "http://localhost:8000/callback?keep=1&code=fresh&state=csrf_token"
+
+
+def test_construct_redirect_uri_blank_and_bare_params():
+    """Test construct_redirect_uri preserves blank-valued and bare query parameters."""
+    assert (
+        construct_redirect_uri("http://localhost:8000/callback?flag=&keep=1", code="auth_code")
+        == "http://localhost:8000/callback?flag=&keep=1&code=auth_code"
+    )
+    assert (
+        construct_redirect_uri("http://localhost:8000/callback?debug&keep=1", code="auth_code")
+        == "http://localhost:8000/callback?debug=&keep=1&code=auth_code"
+    )
+
+
+def test_construct_redirect_uri_interleaved_repeated_keys():
+    """Test construct_redirect_uri preserves order of interleaved repeated query keys."""
+    base_uri = "http://localhost:8000/callback?a=1&b=2&a=3"
+    result = construct_redirect_uri(base_uri, code="auth_code")
+
+    assert result == "http://localhost:8000/callback?a=1&b=2&a=3&code=auth_code"
+
+
+def test_construct_redirect_uri_preserves_fragment():
+    """Test construct_redirect_uri preserves URL fragments."""
+    base_uri = "http://localhost:8000/callback?flag=#section"
+    result = construct_redirect_uri(base_uri, code="auth_code", state=None)
+
+    assert result == "http://localhost:8000/callback?flag=&code=auth_code#section"
+
+
+def test_construct_redirect_uri_none_does_not_strip_existing_param():
+    """Test construct_redirect_uri does not strip existing params when override value is None."""
+    base_uri = "http://localhost:8000/callback?state=existing"
+    result = construct_redirect_uri(base_uri, code="auth_code", state=None)
+
+    assert result == "http://localhost:8000/callback?state=existing&code=auth_code"
 
 
 def test_construct_redirect_uri_multivalued_existing_params():

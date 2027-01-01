@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, Generic, Literal, Protocol, TypeVar
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from pydantic import AnyUrl, BaseModel
 
@@ -373,10 +373,10 @@ class OAuthAuthorizationServerProvider(Protocol, Generic[AuthorizationCodeT, Ref
 
 def construct_redirect_uri(redirect_uri_base: str, **params: str | None) -> str:
     parsed_uri = urlparse(redirect_uri_base)
-    query_params = [(k, v) for k, vs in parse_qs(parsed_uri.query).items() for v in vs]
-    for k, v in params.items():
-        if v is not None:
-            query_params.append((k, v))
+    new_params = [(k, v) for k, v in params.items() if v is not None]
+    new_keys = {k for k, _ in new_params}
+    query_params = [(k, v) for k, v in parse_qsl(parsed_uri.query, keep_blank_values=True) if k not in new_keys]
+    query_params.extend(new_params)
 
     redirect_uri = urlunparse(parsed_uri._replace(query=urlencode(query_params)))
     return redirect_uri
